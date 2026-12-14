@@ -1,0 +1,6 @@
+Сборка APK
+==========
+Способ 1 (проще всего): GitHub Actions — см. README.md.
+Способ 2: Android Studio — File > Open, выбрать эту папку, Build > Build APK(s).
+Способ 3: Windows с Gradle 8.7 и Android SDK — запустить build-apk.bat.
+Готовый файл: app/build/outputs/apk/release/app-release.apk

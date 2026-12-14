@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>KRD Маршруты</title>
+<link rel="stylesheet" href="lib/leaflet.css">
+<style>
+  :root{--bg:#fff;--fg:#0f172a;--mut:#64748b;--line:#e2e8f0;--soft:#f1f5f9;--acc:#2563eb;--mag:#dc2626;--mak:#059669}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--fg);background:#e8edf3;overflow:hidden}
+  button,input,select{font:inherit;color:inherit}
+  button{border:0;background:none;cursor:pointer}
+  #map{position:fixed;inset:0}
+
+  /* верх: меню + переключатель компании */
+  #top{position:fixed;z-index:800;left:0;right:0;top:calc(env(safe-area-inset-top) + 10px);display:flex;justify-content:center;pointer-events:none}
+  .seg{pointer-events:auto;display:flex;gap:2px;padding:3px;background:#fff;border-radius:999px;box-shadow:0 2px 10px rgba(15,23,42,.22)}
+  .seg button{padding:9px 14px;border-radius:999px;font-weight:600;font-size:14px;color:var(--mut)}
+  .seg button.on{color:#fff}
+  .seg button[data-co=M].on{background:var(--mag)}
+  .seg button[data-co=X].on{background:var(--mak)}
+  .seg button[data-co=all].on{background:var(--fg)}
+  #menuBtn{position:fixed;z-index:850;left:10px;top:calc(env(safe-area-inset-top) + 10px);width:44px;height:44px;border-radius:22px;background:#fff;box-shadow:0 2px 10px rgba(15,23,42,.22);font-size:20px}
+
+  /* нижняя панель */
+  #sheet{position:fixed;z-index:900;left:0;right:0;bottom:0;background:var(--bg);border-radius:20px 20px 0 0;box-shadow:0 -4px 22px rgba(15,23,42,.22);display:flex;flex-direction:column;max-height:72vh;padding-bottom:env(safe-area-inset-bottom)}
+  #sheet.collapsed #body{display:none}
+  .head{display:flex;align-items:center;gap:10px;padding:6px 14px 12px}
+  .grab{position:absolute;left:50%;top:6px;width:38px;height:4px;margin-left:-19px;border-radius:4px;background:#cbd5e1}
+  .ttl{flex:1;min-width:0;padding-top:12px}
+  .ttl b{display:block;font-size:16px}
+  .ttl span{display:block;font-size:12.5px;color:var(--mut);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .btn{margin-top:12px;padding:11px 16px;border-radius:12px;font-weight:700;font-size:14.5px;background:var(--acc);color:#fff;white-space:nowrap}
+  .btn:disabled{background:#cbd5e1}
+  .btn.ghost{background:var(--soft);color:var(--fg)}
+  .btn.danger{background:#fee2e2;color:#991b1b}
+  .btn.full{width:100%;margin-top:10px}
+  #body{overflow-y:auto;padding:0 14px 14px;-webkit-overflow-scrolling:touch;border-top:1px solid var(--line)}
+
+  /* старт */
+  .sec{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mut);padding:12px 0 6px}
+  .sbtns{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .sbtns button{padding:9px 2px;border-radius:12px;border:2px solid var(--line);font-size:12.5px;font-weight:600;color:var(--mut);line-height:1.25}
+  .sbtns button.on{border-color:var(--acc);background:#eff6ff;color:#1e40af}
+  .sbtns.c3{grid-template-columns:repeat(3,1fr)}
+  .cur{font-size:13px;margin-top:7px;color:var(--fg)}
+  .cur i{color:var(--mut);font-style:normal}
+  .addrbox{display:flex;gap:6px;margin-top:8px}
+  .addrbox input{flex:1;min-width:0;padding:10px 12px;border-radius:12px;border:2px solid var(--line);font-size:14px}
+  .res{margin-top:6px}
+  .res button{display:block;width:100%;text-align:left;padding:9px 10px;border-radius:10px;background:var(--soft);margin-bottom:5px;font-size:13px}
+
+  /* выбор направлений */
+  .bar{display:flex;align-items:center;gap:8px;padding:4px 0 2px}
+  .bar .sp{flex:1}
+  .link{color:var(--acc);font-weight:600;font-size:13.5px;padding:6px 4px}
+  .row{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--soft)}
+  .dir{width:50px;font-weight:800;font-size:15px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;flex:1}
+  .chip{padding:7px 11px;border-radius:12px;font-size:13.5px;font-weight:600;border:2px solid var(--line);color:var(--mut);background:#fff;text-align:left;line-height:1.25}
+  .chip i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+  .chip small{display:block;font-weight:500;font-size:11.5px;margin-top:1px}
+  .chip.mag i{background:var(--mag)} .chip.mak i{background:var(--mak)}
+  .chip.mag.on{border-color:var(--mag);background:#fef2f2;color:#991b1b}
+  .chip.mak.on{border-color:var(--mak);background:#ecfdf5;color:#065f46}
+  .opt{display:flex;align-items:center;gap:8px;padding:12px 0 2px;font-size:14px}
+  .opt input{width:20px;height:20px;accent-color:var(--acc)}
+
+  /* итоги и список */
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px 0}
+  .stat{background:var(--soft);border-radius:12px;padding:8px 4px;text-align:center}
+  .stat b{display:block;font-size:15px;white-space:nowrap}
+  .stat span{font-size:11.5px;color:var(--mut)}
+  .stat.cold b{color:#1d4ed8} .stat.cool b{color:#b45309}
+  .item{display:flex;gap:11px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--soft)}
+  .num{flex:none;min-width:30px;height:30px;border-radius:15px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:13px;padding:0 6px;border:2px solid #fff;box-shadow:0 0 0 1px rgba(15,23,42,.18)}
+  .txt{flex:1;min-width:0}
+  .addr{font-size:14.5px;line-height:1.3;font-weight:600}
+  .meta{margin-top:5px;font-size:12.5px;color:var(--mut);display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+  .tag{display:inline-block;padding:1px 7px;border-radius:8px;font-size:11.5px;font-weight:700;color:#fff}
+  .tag.mag{background:var(--mag)} .tag.mak{background:var(--mak)}
+  .cx{padding:1px 7px;border-radius:8px;font-size:11.5px;background:var(--soft);color:#94a3b8}
+  .cx.pl{background:#e2e8f0;color:#0f172a;font-weight:700}
+  .cx.cold.hot{background:#dbeafe;color:#1d4ed8;font-weight:700}
+  .cx.cool.hot{background:#fef3c7;color:#92400e;font-weight:700}
+  .leg{margin-top:3px;font-size:12px;color:var(--acc)}
+
+  /* метки на карте */
+  .mk{width:30px;height:30px;border-radius:15px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:13px;border:2.5px solid #fff;box-shadow:0 1px 6px rgba(15,23,42,.45)}
+  .mk.big{width:auto;min-width:30px;padding:0 6px}
+  .mk.depot{background:#0f172a;font-size:15px}
+  .mk.approx{border-style:dashed}
+  .leaflet-popup-content{margin:12px 14px;font-size:13.5px;line-height:1.35}
+  .pop b{display:block;margin-bottom:5px}
+  .pop .meta{margin:0 0 2px}
+  .pop .acts{display:flex;gap:8px;margin-top:8px}
+  .pop a,.pop button.go{flex:1;text-align:center;padding:8px 6px;border-radius:10px;background:var(--acc);color:#fff;text-decoration:none;font-weight:700;font-size:13px;display:block}
+  .pop a.alt{background:var(--soft);color:var(--fg)}
+  .pop button.go{width:100%;margin-top:8px;background:#0f172a}
+  .leaflet-top.leaflet-right{top:calc(env(safe-area-inset-top) + 62px)}
+  #toast{white-space:pre-line;position:fixed;z-index:1200;left:50%;top:calc(env(safe-area-inset-top) + 64px);transform:translateX(-50%);background:#0f172adc;color:#fff;padding:9px 14px;border-radius:12px;font-size:13px;display:none;max-width:88vw;text-align:center}
+
+  /* диалог */
+  #dlg{position:fixed;inset:0;z-index:1100;background:rgba(15,23,42,.5);display:none;align-items:flex-end;justify-content:center}
+  #dlg.open{display:flex}
+  #dlg .card{background:#fff;width:100%;max-width:560px;border-radius:20px 20px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 16px);max-height:88vh;overflow:auto}
+  #dlg h3{margin:0 0 6px;font-size:18px}
+  #dlg p{margin:6px 0;font-size:13.5px;color:var(--mut);line-height:1.4}
+  #dlg select{width:100%;padding:10px 12px;border-radius:12px;border:2px solid var(--line);background:#fff;margin-top:6px;font-size:14px}
+  .sum{background:var(--soft);border-radius:12px;padding:10px 12px;margin:10px 0;font-size:13.5px;line-height:1.55}
+  .bar2{height:8px;border-radius:4px;background:var(--soft);overflow:hidden;margin-top:10px}
+  .bar2 div{height:100%;background:var(--acc);width:0}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<button id="menuBtn" aria-label="Таблицы">📥</button>
+<div id="top"><div class="seg" id="seg">
+  <button data-co="M">Магнит</button><button data-co="X">Максавит</button><button data-co="all">Оба</button>
+</div></div>
+<div id="toast"></div>
+<div id="sheet">
+  <div class="grab"></div>
+  <div class="head">
+    <div class="ttl" id="ttl"><b></b><span></span></div>
+    <button class="btn" id="act"></button>
+  </div>
+  <div id="body"></div>
+</div>
+<div id="dlg"><div class="card" id="dlgBody"></div></div>
+<input type="file" id="file" accept=".xlsx,.xls,.csv,.txt" style="display:none">
+
+<script src="lib/leaflet.js"></script>
+<script src="lib/xlsx.full.min.js"></script>
+<script>
+const BUILTIN = [{"g":"KRD","c":"M","a":"353885, Краснодарский край, Приморско-Ахтарский р-н, Ольгинская ст-ца, Ленина ул, дом № 47","p":5,"lat":45.941098,"lon":38.551562,"cd":0,"cl":0},{"g":"KRD0","c":"M","a":"350000, Краснодарский край, Краснодар г, им Дзержинского ул, дом № 42","p":20,"lat":45.067513,"lon":38.97357,"cd":0,"cl":1},{"g":"KRD0","c":"M","a":"350001, Краснодарский край, Краснодар г, Обрывная ул, дом № 131/11,,помещ. 1101","p":43,"lat":45.0838,"lon":38.993,"ap":1,"cd":0,"cl":0},{"g":"KRD0","c":"M","a":"350001, Краснодарский край, Краснодар г, Ставропольская ул, дом № 100","p":7,"lat":45.019067,"lon":38.998678,"cd":0,"cl":0},{"g":"KRD0","c":"M","a":"350002, Краснодарский край, Краснодар г, им. Кудухова Б.С. ул, дом № 1, помещ. 1101","p":9,"lat":45.094797,"lon":38.910661,"cd":0,"cl":0},{"g":"KRD0","c":"M","a":"350005, Краснодарский край, Краснодар г, им Циолковского ул, дом № 5","p":5,"lat":45.079804,"lon":38.976678,"cd":0,"cl":0},{"g":"KRD0","c":"M","a":"350005, Краснодарский край, Краснодар г, им. Александра Покрышкина ул, дом № 3","p":8,"lat":45.101834,"lon":38.980883,"cd":0,"cl":0},{"g":"KRD0","c":"M","a":"350010, Краснодарский край, Краснодар г, Ростовское Шоссе ул, дом № 30/7, помещ. 1190","p":10,"lat":45.100841,"lon":38.998651,"cd":0,"cl":0},{"g":"KRD0","c":"M","a":"350011, Краснодарский край, Краснодар г, Старокубанская ул, дом № 92","p":7,"lat":45.013708,"lon":39.046037,"cd":0,"cl":0},{"g":"KRD0","c":"M","a":"350012, Краснодарский край, Краснодар г, Красных Партизан ул, дом № 111/1","p":5,"lat":45.064069,"lon":38.917623,"cd":0,"cl":0},{"g":"KRD0","c":"M","a":"350012, Краснодарский край, Краснодар г, Красных Партизан ул, дом № 81","p":5,"lat":45.067735,"lon":38.914237,"cd":0,"cl":0},{"g":"KRD0","c":"M","a":"350018, Краснодарский край, Краснодар г, Л.Чайкиной ул, дом № 2/1","p":7,"lat":45.025208,"lon":39.058183,"cd":0,"cl":0},{"g":"KRD0","c":"M","a":"350020, Краснодарский край, Краснодар г, Красных Партизан ул, дом № 567","p":8,"lat":45.048768,"lon":38.974657,"cd":0,"cl":1},{"g":"KRD0","c":"M","a":"350022, Краснодарский край, Краснодар г, Штурвальная ул, дом № 8, стр. В","p":7,"lat":45.090953,"lon":39.025547,"cd":0,"cl":0},{"g":"KRD0","c":"M","a":"350029, Краснодарский край, Краснодар г, Солнечная ул, дом № 18/3","p":9,"lat":45.071529,"lon":39.004418,"cd":0,"cl":1},{"g":"KRD0","c":"M","a":"350031, Краснодарский край, Краснодар г, Березовый п, Ейское шоссе ул, дом № 40","p":10,"lat":45.158129,"lon":39.000762,"cd":0,"cl":1},{"g":"KRD0","c":"M","a":"350033, Краснодарский край, Краснодар г, Дмитриевская Дамба ул, дом № 1","p":12,"lat":45.028243,"lon":38.990022,"cd":0,"cl":0},{"g":"KRD0","c":"M","a":"350049, Краснодарский край, Краснодар г, им. Космонавта Гагарина ул, дом № 232, помещ. 1025","p":5,"lat":45.052583,"lon":38.959179,"cd":0,"cl":0},{"g":"KRD0","c":"M","a":"350051, Краснодарский край, Краснодар г, Монтажников ул, дом № 3","p":6,"lat":45.060014,"lon":38.966274,"cd":0,"cl":0},{"g":"KRD0","c":"M","a":"350055, Краснодарский край, Краснодар г, Знаменский п, Природная ул, дом № 10Б, к. 5, помещ 1117","p":6,"lat":45.062732,"lon":39.144699,"cd":0,"cl":0},{"g":"KRD0","c":"M","a":"350067, Краснодарский край, Краснодар г, 5-я Дорожная ул, дом № 70, помещ. 1108","p":4,"lat":45.141417,"lon":38.994959,"cd":0,"cl":0},{"g":"KRD0","c":"M","a":"350072, Краснодарский край, Краснодар г, им 40-летия Победы ул, дом № 174","p":11,"lat":45.05506,"lon":39.031296,"cd":0,"cl":0},{"g":"KRD0","c":"M","a":"350072, Краснодарский край, Краснодар г, Московская ул, дом № 104","p":9,"lat":45.074216,"lon":39.002757,"cd":0,"cl":0},{"g":"KRD0","c":"M","a":"350078, Краснодарский край, Краснодар г, им Тургенева ул, дом № 140/3, помещ. 1101","p":7,"lat":45.064705,"lon":38.962988,"cd":0,"cl":0},{"g":"KRD0","c":"M","a":"350080, Краснодарский край, Краснодар г, Сормовская ул, дом № 204/6","p":12,"lat":45.038822,"lon":39.110445,"cd":0,"cl":0},{"g":"KRD0","c":"M","a":"350089, Краснодарский край, Краснодар г, им Генерала И.Л. Шифрина ул, дом № 1,строение №1","p":9,"lat":45.038802,"lon":38.913311,"cd":0,"cl":0},{"g":"KRD0","c":"M","a":"350902, Краснодарский край, Краснодар г, им. Есенина (Новознаменский ж/р) ул, дом № 1","p":6,"lat":45.047597,"lon":39.12128,"cd":0,"cl":0},{"g":"KRD0","c":"M","a":"353207, Краснодарский край, Динской р-н, Агроном п, Почтовая ул, дом № 3В","p":8,"lat":45.136261,"lon":39.190585,"cd":0,"cl":0},{"g":"KRD0","c":"X","a":"Краснодар г, Памяти Чернобыльцев ул, д. № 6, пом 11217, пом 218, 219, 221, чп 217","p":3,"lat":45.06834,"lon":38.957446,"cd":0,"cl":0},{"g":"KRD0","c":"X","a":"Краснодар ул. им. Леваневского д. 191 пом. 11107","p":4,"lat":45.04177,"lon":38.987341,"cd":0,"cl":0},{"g":"KRD0","c":"X","a":"Краснодар ул. Скандинавская д. 1 корп. 5 пом. 1106","p":2,"lat":45.119511,"lon":38.937934,"cd":0,"cl":0},{"g":"KRD0","c":"X","a":"Краснодарский край, Краснодар г, 1 Мая ул, д. № 293","p":5,"lat":45.075597,"lon":39.02075,"cd":0,"cl":0},{"g":"KRD0","c":"X","a":"Краснодарский край, Краснодар г, 1 Мая ул, д. № 493","p":3,"lat":45.104919,"lon":39.017839,"cd":0,"cl":0},{"g":"KRD0","c":"X","a":"Краснодарский край, Краснодар г, Западный Обход ул, д. № 39/2, стр. 5, помещ. 1106","p":4,"lat":45.093702,"lon":38.905658,"cd":0,"cl":0},{"g":"KRD0","c":"X","a":"Краснодарский край, Краснодар г, им. Айвазовского ул, д. № 115, помещ. 1138","p":3,"lat":45.01778,"lon":39.032428,"cd":0,"cl":0},{"g":"KRD0","c":"X","a":"Краснодарский край, Краснодар г, им. Евгении Жигуленко ул, д. № 11, к. 2, помещ. 1103","p":3,"lat":45.097838,"lon":39.004733,"cd":0,"cl":0},{"g":"KRD0","c":"X","a":"Краснодарский край, Краснодар г, им. Евгении Жигуленко ул, д. № 25, к. 1, помещ. 2170","p":5,"lat":45.100567,"lon":39.002236,"cd":0,"cl":0},{"g":"KRD0","c":"X","a":"Краснодарский край, Краснодар г, им. Карякина ул, д. № 18, помещ. 11159","p":3,"lat":45.064616,"lon":39.008308,"cd":0,"cl":0},{"g":"KRD0","c":"X","a":"Краснодарский край, Краснодар г, Красных Партизан ул, д. № 1/4, к. 8, помещ. 1128","p":4,"lat":45.078741,"lon":38.897977,"cd":0,"cl":0},{"g":"KRD0","c":"X","a":"Краснодарский край, Краснодар г, Лимонная (Садовод снт) ул, д. 193, помещ. 1106","p":2,"lat":45.130347,"lon":38.973597,"cd":0,"cl":0},{"g":"KRD0","c":"X","a":"Краснодарский край, Краснодар г, Сормовская ул, д. № 177, к. 145","p":3,"lat":45.032942,"lon":39.095957,"cd":0,"cl":0},{"g":"KRD0","c":"X","a":"Краснодарский край, Краснодар г, Ставропольская ул, д. № 89, помещ. 19, 19/3","p":3,"lat":45.021462,"lon":39.012908,"cd":0,"cl":0},{"g":"KRD0","c":"X","a":"Краснодарский край, Краснодар г, Черкасская ул, д. № 129/1, кв. 227","p":5,"lat":45.06632,"lon":39.03595,"cd":0,"cl":0},{"g":"KRD1","c":"M","a":"352800, Краснодарский край, Туапсинский р-н, Туапсе г, Гагарина ул, дом № 3а","p":6,"lat":44.095213,"lon":39.077173,"cd":0,"cl":0},{"g":"KRD1","c":"M","a":"352808, Краснодарский край, Туапсинский р-н, Туапсе г, Звездная ул, дом № 34Б","p":7,"lat":44.08769,"lon":39.098418,"cd":0,"cl":0},{"g":"KRD1","c":"M","a":"354002, Краснодарский край, Сочи г, Транспортная ул, дом № 2а","p":24,"lat":43.605875,"lon":39.736914,"cd":0,"cl":1},{"g":"KRD1","c":"M","a":"354002, Краснодарский край, Сочи г, Я.Фабрициуса ул","p":6,"lat":43.5855,"lon":39.7231,"ap":1,"cd":0,"cl":0},{"g":"KRD1","c":"M","a":"354003, Краснодарский край, Сочи г, Пластунская ул, дом № 123А, корп. 2","p":9,"lat":43.61607,"lon":39.737713,"cd":0,"cl":0},{"g":"KRD1","c":"M","a":"354003, Краснодарский край, Сочи г, Пластунская ул, дом № 161","p":5,"lat":43.62505,"lon":39.746391,"cd":0,"cl":1},{"g":"KRD1","c":"M","a":"354053, Краснодарский край, Сочи г, Волжская ул, дом № 32, помещ. 3","p":9,"lat":43.632424,"lon":39.699364,"cd":0,"cl":0},{"g":"KRD1","c":"M","a":"354054, Краснодарский край, Сочи г, Бытха ул, дом № 47а","p":8,"lat":43.566147,"lon":39.761519,"cd":0,"cl":0},{"g":"KRD1","c":"M","a":"354054, Краснодарский край, Сочи г, Лесная ул, дом № 13","p":7,"lat":43.423221,"lon":39.964787,"cd":0,"cl":1},{"g":"KRD1","c":"M","a":"354057, Краснодарский край, Сочи г, Параллельная ул, дом № 9","p":4,"lat":43.590742,"lon":39.732072,"cd":0,"cl":0},{"g":"KRD1","c":"M","a":"354065, Краснодарский край, Сочи г, Цветной б-р, дом № 5","p":12,"lat":43.596912,"lon":39.721876,"cd":0,"cl":0},{"g":"KRD1","c":"M","a":"354068, Краснодарский край, Сочи г, Виноградный пер, дом № 2","p":11,"lat":43.630179,"lon":39.716163,"cd":0,"cl":0},{"g":"KRD1","c":"M","a":"354068, Краснодарский край, Сочи г, Тимирязева ул, дом № 1, помещ. 16","p":8,"lat":43.62755,"lon":39.719028,"cd":0,"cl":0},{"g":"KRD1","c":"M","a":"354200, Краснодарский край, Сочи г, Калараша ул, дом № 111","p":12,"lat":43.9107,"lon":39.335996,"cd":0,"cl":0},{"g":"KRD1","c":"M","a":"354207, Краснодарский край, Сочи г, Армавирская ул, дом № 54","p":9,"lat":43.658804,"lon":39.652068,"cd":0,"cl":0},{"g":"KRD1","c":"M","a":"354208, Краснодарский край, Сочи г, Декабристов ул, дом № уч. 167/3","p":11,"lat":43.680694,"lon":39.601635,"cd":0,"cl":0},{"g":"KRD1","c":"M","a":"354209, Краснодарский край, Сочи г, Львовская ул, дом № 7а","p":11,"lat":43.730309,"lon":39.550492,"cd":0,"cl":1},{"g":"KRD1","c":"M","a":"354340, Краснодарский край, Сириус пгт, Приреченская ул, дом № 2/5","p":14,"lat":43.423273,"lon":39.935785,"cd":0,"cl":1},{"g":"KRD1","c":"M","a":"354340, Краснодарский край, Сочи г, Веселое с","p":18,"lat":43.39847,"lon":39.9944,"cd":0,"cl":1},{"g":"KRD1","c":"M","a":"354340, Краснодарский край, Сочи г, Демократическая ул, дом № 29","p":11,"lat":43.423344,"lon":39.923179,"cd":0,"cl":0},{"g":"KRD1","c":"M","a":"354376, Краснодарский край, Сочи г, Веселое с, Мира ул, дом № 122/4","p":6,"lat":43.425131,"lon":40.009121,"cd":0,"cl":0},{"g":"KRD1","c":"M","a":"354392, Краснодарский край, Сочи г, Красная Поляна пгт, Защитников Кавказа ул, дом № 108","p":5,"lat":43.681059,"lon":40.21285,"cd":0,"cl":0},{"g":"KRD1","c":"M","a":"354393, Краснодарский край, Сочи г, Костромская (Адлерский р-н) ул, дом № 46","p":9,"lat":43.452303,"lon":39.953659,"cd":0,"cl":0},{"g":"KRD1","c":"M","a":"354395, Краснодарский край, Сочи г, Орел-Изумруд с, Петрозаводская ул, дом № 32, помещ. 1","p":9,"lat":43.462113,"lon":39.923934,"cd":0,"cl":1},{"g":"KRD1","c":"X","a":"Краснодарский край, Туапсинский р-н, Туапсе г, К. Маркса ул, д. № 19","p":3,"lat":44.098968,"lon":39.078008,"cd":0,"cl":0},{"g":"KRD1","c":"X","a":"Туапсе ул. Калараша д. 15а","p":4,"lat":44.123498,"lon":39.073005,"cd":0,"cl":0},{"g":"KRD2","c":"M","a":"352430, Краснодарский край, Курганинский р-н, Курганинск г, Р.Люксембург ул, дом № 263","p":7,"lat":44.891172,"lon":40.593646,"cd":0,"cl":0},{"g":"KRD2","c":"M","a":"352430, Краснодарский край, Курганинский р-н, Курганинск г, Таманская ул, дом № 61,,2","p":10,"lat":44.878949,"lon":40.589622,"cd":0,"cl":1},{"g":"KRD2","c":"M","a":"352506, Краснодарский край, Лабинский р-н, Лабинск г, Красина ул, дом № 49/1","p":4,"lat":44.663231,"lon":40.709771,"cd":0,"cl":0},{"g":"KRD2","c":"M","a":"352630, Краснодарский край, Белореченский р-н, Белореченск г, Мира ул, дом № 89","p":10,"lat":44.76749,"lon":39.869474,"cd":0,"cl":1},{"g":"KRD2","c":"M","a":"352637, Краснодарский край, Белореченский р-н, Белореченск г, Интернациональная ул, дом № 103","p":4,"lat":44.756882,"lon":39.871541,"cd":0,"cl":0},{"g":"KRD2","c":"M","a":"385006, Адыгея Респ, Майкоп г, Привокзальная ул, дом № 122","p":7,"lat":44.621826,"lon":40.103525,"cd":0,"cl":0},{"g":"KRD2","c":"M","a":"385017, Адыгея Респ, Майкоп г, Короткая 2-я ул, дом № 12","p":43,"lat":44.594483,"lon":40.136278,"cd":0,"cl":1},{"g":"KRD2","c":"M","a":"385020, Адыгея Респ, Майкоп г, Карла Маркса ул, дом № 21","p":8,"lat":44.611509,"lon":40.088739,"cd":0,"cl":1},{"g":"KRD2","c":"M","a":"385020, Адыгея Респ, Майкоп г, Пионерская ул, дом № 273Д","p":13,"lat":44.608544,"lon":40.087499,"cd":0,"cl":1},{"g":"KRD2","c":"X","a":"Краснодарский край, Белореченск г, Ленина ул, д. № 84Б, помещ. 1, 4, чп. 3","p":2,"lat":44.766772,"lon":39.868337,"cd":0,"cl":0},{"g":"KRD2","c":"X","a":"Краснодарский край, Белореченский р-н, Белореченск г, Гоголя ул, д. № 51, пом.1, пом.15","p":4,"lat":44.756941,"lon":39.869682,"cd":0,"cl":0},{"g":"KRD2","c":"X","a":"Краснодарский край, Белореченский р-н, Белореченск г, Интернациональная ул, д. 18Б","p":4,"lat":44.754884,"lon":39.874183,"cd":0,"cl":0},{"g":"KRD3","c":"M","a":"352191, Краснодарский край, Гулькевичский р-н, Гулькевичи г, Красная ул, дом № 8","p":8,"lat":45.360431,"lon":40.693664,"cd":0,"cl":0},{"g":"KRD3","c":"M","a":"352360, Краснодарский край, Тбилисский р-н, Тбилисская ст-ца, Октябрьская ул, дом № 160","p":6,"lat":45.363072,"lon":40.190455,"cd":0,"cl":0},{"g":"KRD3","c":"M","a":"352380, Краснодарский край, Кавказский р-н, Кропоткин г, Красная ул, дом № 49/1","p":8,"lat":45.433877,"lon":40.571601,"cd":0,"cl":0},{"g":"KRD3","c":"M","a":"352392, Краснодарский край, Кавказский р-н, Кропоткин г, Морозова ул, дом № 108","p":6,"lat":45.421644,"lon":40.549143,"cd":0,"cl":0},{"g":"KRD3","c":"M","a":"352394, Краснодарский край, Кавказский р-н, Кропоткин г, Казанский пер, дом № 14","p":7,"lat":45.432137,"lon":40.537807,"cd":0,"cl":0},{"g":"KRD3","c":"M","a":"352395, Краснодарский край, Кавказский р-н, Кропоткин г, Ворошилова ул, дом № 12","p":6,"lat":45.433934,"lon":40.556249,"cd":0,"cl":0},{"g":"KRD3","c":"M","a":"352900, Краснодарский край, Армавир г, Энгельса ул, дом № 57/2","p":7,"lat":44.999274,"lon":41.119619,"cd":0,"cl":0},{"g":"KRD3","c":"M","a":"352903, Краснодарский край, Армавир г, Луначарского ул, дом № 307, помещ. 1, 2","p":8,"lat":44.975088,"lon":41.150943,"cd":0,"cl":0},{"g":"KRD3","c":"M","a":"352905, Краснодарский край, Армавир г, Луначарского ул, дом № 167","p":8,"lat":44.985378,"lon":41.130999,"cd":0,"cl":0},{"g":"KRD3","c":"M","a":"352906, Краснодарский край, Армавир г, Шоссейная ул, дом № 99","p":7,"lat":45.015607,"lon":41.102074,"cd":0,"cl":0},{"g":"KRD3","c":"M","a":"352915, Краснодарский край, Армавир г, Советской Армии ул, дом № 235","p":12,"lat":44.979717,"lon":41.11669,"cd":0,"cl":1},{"g":"KRD3","c":"M","a":"352919, Краснодарский край, Армавир г, Ленина ул, дом № 176А","p":7,"lat":44.990395,"lon":41.144906,"cd":0,"cl":0},{"g":"KRD3","c":"M","a":"352922, Краснодарский край, Армавир г, Воровского ул, дом № 69","p":8,"lat":44.9833,"lon":41.096747,"cd":0,"cl":0},{"g":"KRD4","c":"M","a":"352104, Краснодарский край, Тихорецкий р-н, Парковый п, Гагарина ул, дом № 13в","p":7,"lat":45.837915,"lon":40.147386,"cd":0,"cl":0},{"g":"KRD4","c":"M","a":"352125, Краснодарский край, Тихорецкий р-н, Тихорецк г, Шоссейная ул, дом № 3","p":7,"lat":45.865319,"lon":40.148935,"cd":0,"cl":1},{"g":"KRD4","c":"M","a":"353180, Краснодарский край, Кореновский р-н, Кореновск г, Фрунзе ул, дом № 180, корпус д","p":8,"lat":45.464834,"lon":39.428756,"cd":0,"cl":1},{"g":"KRD4","c":"X","a":"Краснодарский край, Кореновский р-н, Кореновск г, Мира ул, д. № 136Б, пом. №1, 2 (чз2)","p":5,"lat":45.468437,"lon":39.447252,"cd":0,"cl":0},{"g":"KRD5","c":"M","a":"353200, Краснодарский край, Динской р-н, Динская ст-ца, Пластуновская ул, дом № 42","p":6,"lat":45.229052,"lon":39.22482,"cd":0,"cl":0},{"g":"KRD5","c":"M","a":"353204, Краснодарский край, Динской р-н, Динская ст-ца, Красная ул, дом № 84","p":5,"lat":45.219485,"lon":39.223113,"cd":0,"cl":0},{"g":"KRD6","c":"M","a":"353210, Краснодарский край, Динской р-н, Новотитаровская ст-ца, Ленина ул, дом № 155","p":6,"lat":45.237672,"lon":38.976759,"cd":0,"cl":0},{"g":"KRD6","c":"M","a":"353210, Краснодарский край, Динской р-н, Новотитаровская ст-ца, Советская ул, дом № 95, стр. 2","p":7,"lat":45.240236,"lon":38.969321,"cd":0,"cl":0},{"g":"KRD6","c":"M","a":"353680, Краснодарский край, Ейский р-н, Ейск г, Таманская ул, дом № 205","p":7,"lat":46.70155,"lon":38.282963,"cd":0,"cl":0},{"g":"KRD6","c":"M","a":"353682, Краснодарский край, Ейский р-н, Ейск г, Б.Хмельницкого ул, дом № 81","p":10,"lat":46.695221,"lon":38.283646,"cd":0,"cl":0},{"g":"KRD6","c":"M","a":"353730, Краснодарский край, Каневской р-н, Каневская ст-ца, Герцена ул, дом № 80","p":5,"lat":46.08051,"lon":38.959143,"cd":0,"cl":0},{"g":"KRD7","c":"M","a":"353563, Краснодарский край, Славянский р-н, Славянск-на-Кубани г, Иванова ул, дом № 2а","p":17,"lat":45.243428,"lon":38.155663,"cd":0,"cl":1},{"g":"KRD7","c":"M","a":"353565, Краснодарский край, Славянский р-н, Совхозный п, Интернатная ул, дом № 26-а, помещение 1","p":15,"lat":45.290528,"lon":38.118105,"cd":0,"cl":1},{"g":"KRD7","c":"M","a":"353810, Краснодарский край, Красноармейский р-н, Трудобеликовский х, Ленина ул, дом № 17, помещ. 1","p":5,"lat":45.26488,"lon":38.138425,"cd":0,"cl":0},{"g":"KRD7","c":"M","a":"353814, Краснодарский край, Красноармейский р-н, Октябрьский п, Мира ул, дом № 3","p":19,"lat":45.235203,"lon":38.287958,"cd":0,"cl":1},{"g":"KRD7","c":"M","a":"Краснодарский край, Славянский р-н, Славянск-на-Кубани г, Отдельская ул, дом № 260","p":78,"lat":45.252317,"lon":38.114576,"cd":0,"cl":1},{"g":"KRD8","c":"M","a":"353240, Краснодарский край, Северский р-н, Северская ст-ца, Ленина ул, дом № 59","p":8,"lat":44.848072,"lon":38.674597,"cd":0,"cl":0},{"g":"KRD8","c":"M","a":"353320, Краснодарский край, Абинский р-н, Абинск г, Колхозная ул, дом № 20","p":39,"lat":44.864384,"lon":38.165365,"cd":0,"cl":1},{"g":"KRD8","c":"M","a":"353380, Краснодарский край, Крымский р-н, Крымск г, Троицкая ул, дом № 121","p":41,"lat":44.93013,"lon":37.993113,"cd":0,"cl":1},{"g":"KRD8","c":"M","a":"353386, Краснодарский край, Крымский р-н, Крымск г, Маршала Жукова ул, дом № 46, корпус 1","p":49,"lat":44.926116,"lon":38.008837,"cd":0,"cl":0},{"g":"KRD8","c":"M","a":"385100, Адыгея Респ, Тахтамукайский р-н, Тахтамукай аул, Восточная ул, дом № 67/2Б","p":5,"lat":44.985653,"lon":38.96358,"cd":0,"cl":0},{"g":"KRD9","c":"M","a":"350000, Краснодарский край, Новороссийск г, Первомайская ул, дом № 7","p":10,"lat":44.740446,"lon":37.78394,"cd":0,"cl":1},{"g":"KRD9","c":"M","a":"353400, Краснодарский край, Анапский р-н, Гостагаевская ст-ца, Советская ул, дом № 68","p":6,"lat":45.02366,"lon":37.501941,"cd":0,"cl":0},{"g":"KRD9","c":"M","a":"353417, Краснодарский край, Анапский р-н, Анапа г, Витязево с, Степная ул/Черноморская ул, дом № 56/1а","p":10,"lat":45.002059,"lon":37.287729,"cd":0,"cl":0},{"g":"KRD9","c":"M","a":"353440, Краснодарский край, Анапский р-н, Анапа г, Некрасова ул, дом № 117","p":11,"lat":44.883956,"lon":37.320041,"cd":0,"cl":0},{"g":"KRD9","c":"M","a":"353445, Краснодарский край, Анапский р-н, Анапа г, Анапское ш, дом № 14","p":11,"lat":44.898272,"lon":37.348635,"cd":0,"cl":1},{"g":"KRD9","c":"M","a":"353445, Краснодарский край, Анапский р-н, Анапа г, Ленинградская ул, дом № 79","p":6,"lat":44.905678,"lon":37.341799,"cd":0,"cl":0},{"g":"KRD9","c":"M","a":"353450, Краснодарский край, Анапский р-н, Анапа г, Промышленная ул, дом № 16","p":8,"lat":44.882117,"lon":37.32969,"cd":0,"cl":1},{"g":"KRD9","c":"M","a":"353451, Краснодарский край, Анапский р-н, Анапа г, Владимирская ул, дом № 121","p":84,"lat":44.873302,"lon":37.337046,"cd":0,"cl":1},{"g":"KRD9","c":"M","a":"353475, Краснодарский край, Геленджик г, Орджоникидзе ул, дом № 5Б, помещ. 13","p":10,"lat":44.548333,"lon":38.081849,"cd":0,"cl":0},{"g":"KRD9","c":"M","a":"353900, Краснодарский край, Новороссийск г, Мира ул, дом № 1","p":6,"lat":44.727696,"lon":37.767357,"cd":0,"cl":0},{"g":"KRD9","c":"M","a":"353900, Краснодарский край, Новороссийск г, Тобольская ул, дом № 5","p":8,"lat":44.738678,"lon":37.732,"cd":0,"cl":0},{"g":"KRD9","c":"M","a":"353907, Краснодарский край, Новороссийск г, Анапское ш, дом № 45","p":7,"lat":44.733575,"lon":37.749517,"cd":0,"cl":0},{"g":"KRD9","c":"M","a":"353907, Краснодарский край, Новороссийск г, Анапское ш, дом № 62","p":10,"lat":44.73232,"lon":37.748295,"cd":0,"cl":1},{"g":"KRD9","c":"M","a":"353907, Краснодарский край, Новороссийск г, Анапское ш, дом № 89","p":25,"lat":44.744376,"lon":37.72917,"cd":0,"cl":1},{"g":"KRD9","c":"M","a":"353907, Краснодарский край, Новороссийск г, Советов ул, дом № 1, помещ. 2, 2А","p":11,"lat":44.724174,"lon":37.76424,"cd":0,"cl":0},{"g":"KRD9","c":"M","a":"353910, Краснодарский край, Новороссийск г, Ленина пр-кт, дом № 48","p":11,"lat":44.692003,"lon":37.789294,"cd":0,"cl":1},{"g":"KRD9","c":"M","a":"353923, Краснодарский край, Новороссийск г, Дзержинского ул, дом № 138А, помещ. 1","p":7,"lat":44.696347,"lon":37.779727,"cd":0,"cl":0},{"g":"KRD9","c":"M","a":"353924, Краснодарский край, Новороссийск г, Дзержинского пр-кт, дом № 236, помещ. 1","p":7,"lat":44.671879,"lon":37.779575,"cd":0,"cl":0},{"g":"KRD9","c":"M","a":"Краснодарский край, Анапский р-н, Анапа г, Ленина ул, дом № 158, корпус 2","p":9,"lat":44.876055,"lon":37.324847,"cd":0,"cl":0},{"g":"KRD9","c":"X","a":"353922, Краснодарский край, г Новороссийск, ул Героев Десантников, Дом 40А, помещ. 2","p":8,"lat":44.687549,"lon":37.769864,"cd":0,"cl":0},{"g":"KRD9","c":"X","a":"Краснодарский край, Новороссийск г, Дзержинского пр-кт, д. № 174","p":4,"lat":44.688126,"lon":37.780832,"cd":0,"cl":0},{"g":"KRD9","c":"X","a":"Краснодарский край, Новороссийск г, Ленина пр-кт, д. № 23","p":4,"lat":44.695982,"lon":37.78492,"cd":0,"cl":0}];
+const DB_VER = 2;
+const DEPOT = {type:'depot', lat:45.041018, lon:39.060267, name:'Склад: Краснодар, ул. им. Демуса, 6'};
+const CO = {M:{name:'Магнит',cls:'mag',color:'#dc2626'}, X:{name:'Максавит',cls:'mak',color:'#059669'}};
+const DIRS = ['KRD','KRD0','KRD1','KRD2','KRD3','KRD4','KRD5','KRD6','KRD7','KRD8','KRD9'];
+const KEY = 'krd_simple_v2', DBKEY = 'krd_db_v2';
+
+/* ---------- состояние ---------- */
+let st = {co:'all', sel:[], ret:true, start:DEPOT};
+try { const s = JSON.parse(localStorage.getItem(KEY)||'null'); if (s) st = Object.assign(st, s); } catch(e){}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch(e){} };
+let DB = [];
+function loadDB(){
+  let arr = null;
+  try { const s = JSON.parse(localStorage.getItem(DBKEY)||'null'); if (s && s.ver===DB_VER && Array.isArray(s.pts)) arr = s.pts; } catch(e){}
+  DB = (arr || BUILTIN).map(p => Object.assign({cd:0,cl:0}, p));
+  DB.forEach((p,i)=>p.id=i);
+}
+function saveDB(){ DB.forEach((p,i)=>p.id=i); try { localStorage.setItem(DBKEY, JSON.stringify({ver:DB_VER, pts:DB.map(({id,...r})=>r)})); } catch(e){ toast('Не удалось сохранить базу на устройстве'); } }
+loadDB();
+
+let view = 'select', result = null, expanded = true, addrOpen = false, addrRes = [], pickHandler = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const keyOf = p => p.g + '|' + p.c;
+const plural = (n,f)=>{n=Math.abs(n)%100;const m=n%10;return n>10&&n<20?f[2]:m>1&&m<5?f[1]:m===1?f[0]:f[2];};
+function shortAddr(a){
+  return a.replace(/^\d{6},\s*/,'').replace(/Краснодарский край,\s*/,'').replace(/,?\s*дом\s*№\s*/i,', д. ').replace(/,\s*д\.\s*№\s*/i,', д. ').replace(/\s{2,}/g,' ').replace(/,,+/g,',').trim();
+}
+function toast(t, ms){ const e=$('toast'); e.textContent=t; e.style.display='block'; clearTimeout(toast.t); toast.t=setTimeout(()=>e.style.display='none', ms||3500); }
+const sum = (arr,f) => arr.reduce((a,p)=>a+(f(p)||0),0);
+function counts(p){
+  return '<span class="cx pl">'+p.p+' '+plural(p.p,['место','места','мест'])+'</span>'
+    + '<span class="cx cold'+(p.cd?' hot':'')+'">❄ холод '+p.cd+'</span>'
+    + '<span class="cx cool'+(p.cl?' hot':'')+'">прохлада '+p.cl+'</span>';
+}
+
+/* ---------- карта ---------- */
+const map = L.map('map',{zoomControl:false}).setView([DEPOT.lat,DEPOT.lon],9);
+L.control.zoom({position:'topright'}).addTo(map);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
+const lyr = L.layerGroup().addTo(map);
+
+function startMarker(){
+  const s = st.start, dep = s.type==='depot';
+  return L.marker([s.lat,s.lon],{zIndexOffset:900,icon:L.divIcon({className:'',html:'<div class="mk depot" style="'+(dep?'':'background:#2563eb')+'">'+(dep?'🏭':'🏁')+'</div>',iconSize:[30,30],iconAnchor:[15,15]})})
+    .bindPopup('<div class="pop"><b>Старт</b>'+esc(s.name)+'</div>');
+}
+function popupHtml(p, n){
+  const c = CO[p.c];
+  return '<div class="pop"><b>'+(n?n+'. ':'')+esc(shortAddr(p.a))+'</b>'
+    + '<div class="meta"><span class="tag '+c.cls+'">'+c.name+'</span>'+p.g+'</div>'
+    + '<div class="meta">'+counts(p)+'</div>'
+    + (p.ap?'<i style="font-size:12px">координаты примерные</i>':'')
+    + '<div class="acts"><a href="yandexnavi://build_route_on_map?lat_to='+p.lat+'&lon_to='+p.lon+'">Яндекс Навигатор</a>'
+    + '<a class="alt" href="geo:'+p.lat+','+p.lon+'?q='+p.lat+','+p.lon+'">Другое</a></div>'
+    + '<button class="go" onclick="startHere('+p.id+')">🏁 Начать маршрут отсюда</button>'
+    + '<button class="go" style="background:#475569" onclick="fixPos('+p.id+')">✎ Исправить положение на карте</button></div>';
+}
+function mapPad(){ const h = $('sheet').offsetHeight; return {tl:[16,70], br:[16,h+16]}; }
+function fit(latlngs){
+  if (!latlngs.length) return;
+  const pad = mapPad();
+  map.fitBounds(L.latLngBounds(latlngs),{paddingTopLeft:pad.tl,paddingBottomRight:pad.br,maxZoom:15});
+}
+
+/* ---------- данные / выбор ---------- */
+const visible = p => st.co==='all' || p.c===st.co;
+function groups(){ const m = {}; DB.filter(visible).forEach(p => { (m[keyOf(p)] = m[keyOf(p)] || []).push(p); }); return m; }
+function selectedPoints(){ const sel = new Set(st.sel); return DB.filter(p => visible(p) && sel.has(keyOf(p))); }
+
+function drawPreview(){
+  lyr.clearLayers();
+  selectedPoints().forEach(p => {
+    L.circleMarker([p.lat,p.lon],{radius:7,color:'#fff',weight:2,fillColor:CO[p.c].color,fillOpacity:1}).bindPopup(popupHtml(p,0)).addTo(lyr);
+  });
+  startMarker().addTo(lyr);
+}
+
+/* ---------- старт ---------- */
+function setStart(s){
+  cancelPick(); st.start = s; save();
+  if (view==='route') build(); else { drawPreview(); render(); }
+}
+function startHere(id){
+  const p = DB.find(x=>x.id===id); if(!p) return;
+  map.closePopup();
+  setStart({type:'point', lat:p.lat, lon:p.lon, name:shortAddr(p.a)});
+}
+function fixPos(id){
+  const p = DB.find(x=>x.id===id); if(!p) return;
+  map.closePopup(); cancelPick(); expanded=false; render();
+  toast('Нажмите на карте правильное место:\n'+shortAddr(p.a), 9000);
+  pickHandler = e => {
+    p.lat=+e.latlng.lat.toFixed(6); p.lon=+e.latlng.lng.toFixed(6); delete p.ap; saveDB(); pickHandler=null;
+    toast('Положение сохранено');
+    if (view==='route') build(); else { expanded=true; drawPreview(); render(); }
+  };
+  map.once('click', pickHandler);
+}
+function useGps(){
+  if (!navigator.geolocation){ toast('Определение местоположения недоступно'); return; }
+  toast('Определяю местоположение…', 8000);
+  navigator.geolocation.getCurrentPosition(
+    pos => { toast('Старт: ваше местоположение'); setStart({type:'gps', lat:pos.coords.latitude, lon:pos.coords.longitude, name:'Моё местоположение'}); },
+    () => toast('Не удалось определить местоположение. Включите GPS и разрешите доступ приложению', 5000),
+    {enableHighAccuracy:true, timeout:15000, maximumAge:30000});
+}
+function cancelPick(){ if (pickHandler){ map.off('click', pickHandler); pickHandler=null; } }
+function pickOnMap(){
+  cancelPick(); expanded = false; render(); toast('Нажмите на карте место старта', 6000);
+  pickHandler = e => { const lat=+e.latlng.lat.toFixed(6), lon=+e.latlng.lng.toFixed(6); expanded=true; setStart({type:'map', lat, lon, name:'Точка на карте ('+lat.toFixed(4)+', '+lon.toFixed(4)+')'}); };
+  map.once('click', pickHandler);
+}
+async function nominatim(q){
+  const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&countrycodes=ru&accept-language=ru&q='+encodeURIComponent(q));
+  if (!r.ok) throw new Error('http '+r.status);
+  return r.json();
+}
+async function searchAddr(){
+  const q = $('aq').value.trim(); if (!q) return;
+  $('ares').innerHTML = '<p style="color:#64748b;font-size:13px">Ищу…</p>';
+  try { addrRes = await nominatim(q); } catch(e){ $('ares').innerHTML='<p style="color:#b91c1c;font-size:13px">Не удалось выполнить поиск. Проверьте интернет.</p>'; return; }
+  if (!addrRes.length){ $('ares').innerHTML='<p style="color:#64748b;font-size:13px">Ничего не найдено. Уточните адрес (город, улица, дом).</p>'; return; }
+  $('ares').innerHTML = addrRes.map((x,i)=>'<button data-i="'+i+'">'+esc(x.display_name)+'</button>').join('');
+  $('ares').querySelectorAll('button').forEach(b=>b.onclick=()=>{ const x=addrRes[+b.dataset.i]; addrOpen=false; setStart({type:'addr', lat:+(+x.lat).toFixed(6), lon:+(+x.lon).toFixed(6), name:x.display_name.split(',').slice(0,4).join(',')}); fit([[+x.lat,+x.lon]]); });
+}
+
+/* ---------- построение порядка ---------- */
+function hav(a,b){
+  const R=6371, r=Math.PI/180, dLa=(b.lat-a.lat)*r, dLo=(b.lon-a.lon)*r;
+  const x=Math.sin(dLa/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLo/2)**2;
+  return 2*R*Math.asin(Math.sqrt(x));
+}
+function optimize(pts, start, ret){
+  const nodes=[start].concat(pts), D=(i,j)=>hav(nodes[i],nodes[j]);
+  const left=new Set(pts.map((_,i)=>i+1)); const order=[0]; let cur=0;
+  while(left.size){ let best=-1,bd=Infinity; for(const k of left){ const d=D(cur,k); if(d<bd){bd=d;best=k;} } order.push(best); left.delete(best); cur=best; }
+  if (ret) order.push(0);
+  const L=order.length; let improved=true, guard=0;
+  while(improved && guard++<80){
+    improved=false;
+    for(let i=1;i<L-1;i++){
+      for(let j=i+1;j<L-(ret?1:0);j++){
+        const a=order[i-1], b=order[i], c=order[j], d=(j+1<L)?order[j+1]:-1;
+        const delta=D(a,c)+(d>=0?D(b,d):0)-D(a,b)-(d>=0?D(c,d):0);
+        if(delta<-1e-9){ for(let x=i,y=j;x<y;x++,y--){const t=order[x];order[x]=order[y];order[y]=t;} improved=true; }
+      }
+    }
+  }
+  return order.filter(v=>v!==0).map(i=>pts[i-1]);
+}
+async function roadRoute(seq){
+  const coords = seq.map(p=>p.lon.toFixed(6)+','+p.lat.toFixed(6)).join(';');
+  const ctl = new AbortController(); const t = setTimeout(()=>ctl.abort(),20000);
+  try {
+    const r = await fetch('https://router.project-osrm.org/route/v1/driving/'+coords+'?overview=full&geometries=geojson',{signal:ctl.signal});
+    const j = await r.json();
+    if (j.code!=='Ok') throw new Error(j.code);
+    return j.routes[0];
+  } finally { clearTimeout(t); }
+}
+const fmtKm = m => (m/1000 < 10 ? (m/1000).toFixed(1) : Math.round(m/1000)) + ' км';
+const fmtT = s => { const m=Math.round(s/60); return m<60 ? m+' мин' : Math.floor(m/60)+'ч '+String(m%60).padStart(2,'0')+'м'; };
+
+async function build(){
+  const pts = selectedPoints();
+  if (!pts.length) return;
+  $('act').disabled = true; $('act').textContent = 'Строю…';
+  const start = st.start;
+  const order = optimize(pts, start, st.ret);
+  const seq = [start].concat(order); if (st.ret) seq.push(start);
+  let road = null;
+  try { road = await roadRoute(seq); } catch(e){ road = null; }
+  const legs = [];
+  for (let i=0;i<seq.length-1;i++){
+    if (road && road.legs && road.legs[i]) legs.push({d:road.legs[i].distance, t:road.legs[i].duration, est:false});
+    else { const d=hav(seq[i],seq[i+1])*1300; legs.push({d, t:d/1000/55*3600, est:true}); }
+  }
+  result = {order, seq, legs, road, start,
+    total:{d:sum(legs,l=>l.d), t:sum(legs,l=>l.t), est:legs.some(l=>l.est)},
+    places:sum(order,p=>p.p), cold:sum(order,p=>p.cd), cool:sum(order,p=>p.cl)};
+  view = 'route'; expanded = false;
+  if (!road) toast('Нет связи с сервером дорог — показаны прямые линии, расстояния примерные', 4500);
+  drawRoute(); render();
+  fit(seq.map(p=>[p.lat,p.lon]));
+}
+
+function drawRoute(){
+  lyr.clearLayers();
+  const r = result; if (!r) return;
+  const line = r.road ? r.road.geometry.coordinates.map(c=>[c[1],c[0]]) : r.seq.map(p=>[p.lat,p.lon]);
+  const opt = r.road ? {} : {dashArray:'8 8'};
+  L.polyline(line,{color:'#fff',weight:9,opacity:.95,lineJoin:'round'}).addTo(lyr);
+  L.polyline(line,Object.assign({color:'#1d4ed8',weight:5,opacity:.95,lineJoin:'round'},opt)).addTo(lyr);
+  startMarker().addTo(lyr);
+  r.markers = [];
+  r.order.forEach((p,i) => {
+    const n=i+1, big = n>9;
+    r.markers[i] = L.marker([p.lat,p.lon],{zIndexOffset:1000+n,icon:L.divIcon({className:'',html:'<div class="mk'+(big?' big':'')+(p.ap?' approx':'')+'" style="background:'+CO[p.c].color+'">'+n+'</div>',iconSize:[30,30],iconAnchor:[15,15]})})
+      .bindPopup(popupHtml(p,n)).addTo(lyr);
+  });
+}
+
+/* ---------- интерфейс ---------- */
+function render(){
+  document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on', b.dataset.co===st.co));
+  $('sheet').classList.toggle('collapsed', !expanded);
+  const act=$('act'), ttl=$('ttl'), body=$('body');
+  if (view==='select'){
+    const pts = selectedPoints(), n = pts.length;
+    ttl.innerHTML = '<b>Направления</b><span>'+(n? n+' '+plural(n,['адрес','адреса','адресов'])+' · '+sum(pts,p=>p.p)+' мест' : 'Отметьте направления')+'</span>';
+    act.className='btn'; act.disabled = !n; act.textContent = 'Построить маршрут';
+    renderSelect(body);
+  } else {
+    const r=result;
+    ttl.innerHTML = '<b>Маршрут: '+r.order.length+' '+plural(r.order.length,['точка','точки','точек'])+'</b><span>'+(r.total.est?'~':'')+fmtKm(r.total.d)+' · в пути '+fmtT(r.total.t)+' · '+r.places+' мест</span>';
+    act.className='btn ghost'; act.disabled=false; act.textContent='Изменить';
+    renderRoute(body);
+  }
+}
+
+function renderSelect(body){
+  const g = groups(); const sel = new Set(st.sel); const s = st.start;
+  let h = '<div class="sec">Старт маршрута</div><div class="sbtns">'
+    + '<button data-s="depot" class="'+(s.type==='depot'?'on':'')+'">🏭<br>Склад</button>'
+    + '<button data-s="gps" class="'+(s.type==='gps'?'on':'')+'">📍<br>Я здесь</button>'
+    + '<button data-s="map" class="'+(s.type==='map'?'on':'')+'">🗺<br>На карте</button>'
+    + '<button data-s="addr" class="'+(s.type==='addr'||addrOpen?'on':'')+'">🔎<br>Адрес</button></div>'
+    + '<div class="cur"><i>Сейчас:</i> '+esc(s.name)+(s.type==='point'?' <i>(из списка)</i>':'')+'</div>';
+  if (addrOpen) h += '<div class="addrbox"><input id="aq" placeholder="Город, улица, дом" enterkeyhint="search"><button class="btn ghost" style="margin:0" id="asearch">Найти</button></div><div class="res" id="ares"></div>';
+  h += '<div class="sec">Направления</div><div class="bar"><button class="link" id="all">Выбрать все</button><button class="link" id="none">Снять</button><span class="sp"></span></div>';
+  DIRS.forEach(d=>{
+    const chips = ['M','X'].filter(c=>g[d+'|'+c]).map(c=>{
+      const k=d+'|'+c, a=g[k], n=a.length;
+      return '<button class="chip '+CO[c].cls+(sel.has(k)?' on':'')+'" data-k="'+k+'"><i></i>'+CO[c].name+' · '+n+' '+plural(n,['адрес','адреса','адресов'])
+        +'<small>'+sum(a,p=>p.p)+' мест · холод '+sum(a,p=>p.cd)+' · прохлада '+sum(a,p=>p.cl)+'</small></button>';
+    }).join('');
+    if (chips) h += '<div class="row"><div class="dir">'+d+'</div><div class="chips">'+chips+'</div></div>';
+  });
+  if (!Object.keys(g).length) h += '<p style="color:#64748b;text-align:center;padding:16px 0">Нет адресов. Загрузите таблицу (кнопка 📥 слева вверху).</p>';
+  h += '<label class="opt"><input type="checkbox" id="ret"'+(st.ret?' checked':'')+'> Вернуться в точку старта</label>';
+  body.innerHTML = h;
+  body.querySelectorAll('.sbtns button').forEach(b=>b.onclick=()=>{
+    const t=b.dataset.s; cancelPick();
+    if (t==='depot'){ addrOpen=false; setStart(DEPOT); }
+    else if (t==='gps'){ addrOpen=false; useGps(); }
+    else if (t==='map'){ addrOpen=false; pickOnMap(); }
+    else { addrOpen=!addrOpen; render(); if (addrOpen) setTimeout(()=>{const i=$('aq'); i&&i.focus();},50); }
+  });
+  if (addrOpen){ $('asearch').onclick=searchAddr; $('aq').onkeydown=e=>{ if(e.key==='Enter') searchAddr(); }; }
+  body.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{
+    const k=b.dataset.k, q=new Set(st.sel); q.has(k)?q.delete(k):q.add(k); st.sel=[...q]; save(); drawPreview(); render();
+  });
+  $('all').onclick=()=>{ const q=new Set(st.sel); Object.keys(groups()).forEach(k=>q.add(k)); st.sel=[...q]; save(); drawPreview(); render(); fit(selectedPoints().map(p=>[p.lat,p.lon])); };
+  $('none').onclick=()=>{ const v=new Set(Object.keys(groups())); st.sel=st.sel.filter(k=>!v.has(k)); save(); drawPreview(); render(); };
+  $('ret').onchange=e=>{ st.ret=e.target.checked; save(); };
+}
+
+function renderRoute(body){
+  const r=result;
+  let h='<div class="stats">'
+    +'<div class="stat"><b>'+r.order.length+'</b><span>точек</span></div>'
+    +'<div class="stat"><b>'+r.places+'</b><span>мест</span></div>'
+    +'<div class="stat"><b>'+(r.total.est?'~':'')+fmtKm(r.total.d)+'</b><span>путь</span></div>'
+    +'<div class="stat cold"><b>'+r.cold+'</b><span>холод</span></div>'
+    +'<div class="stat cool"><b>'+r.cool+'</b><span>прохлада</span></div>'
+    +'<div class="stat"><b>'+fmtT(r.total.t)+'</b><span>в дороге</span></div></div>';
+  const dep = r.start.type==='depot';
+  h += '<div class="item"><span class="num" style="background:'+(dep?'#0f172a':'#2563eb')+'">'+(dep?'🏭':'🏁')+'</span><div class="txt"><div class="addr">Старт</div><div class="meta">'+esc(r.start.name)+'</div></div></div>';
+  r.order.forEach((p,i)=>{
+    const l=r.legs[i], c=CO[p.c];
+    h += '<div class="item" data-i="'+i+'"><span class="num" style="background:'+c.color+'">'+(i+1)+'</span><div class="txt">'
+      +'<div class="addr">'+esc(shortAddr(p.a))+'</div>'
+      +'<div class="meta"><span class="tag '+c.cls+'">'+c.name+'</span><b style="color:#0f172a">'+p.g+'</b>'+counts(p)+(p.ap?'<span class="cx">коорд. примерные</span>':'')+'</div>'
+      +'<div class="leg">↳ '+(l.est?'~':'')+fmtKm(l.d)+' · '+fmtT(l.t)+' от предыдущей</div></div></div>';
+  });
+  if (st.ret){ const l=r.legs[r.legs.length-1]; h += '<div class="item"><span class="num" style="background:'+(dep?'#0f172a':'#2563eb')+'">'+(dep?'🏭':'🏁')+'</span><div class="txt"><div class="addr">Возврат в точку старта</div><div class="leg">↳ '+(l.est?'~':'')+fmtKm(l.d)+' · '+fmtT(l.t)+'</div></div></div>'; }
+  body.innerHTML = h;
+  body.querySelectorAll('.item[data-i]').forEach(el=>el.onclick=()=>{
+    const p=r.order[+el.dataset.i]; expanded=false; render();
+    setTimeout(()=>{ map.setView([p.lat,p.lon],Math.max(map.getZoom(),14)); r.markers[+el.dataset.i] && r.markers[+el.dataset.i].openPopup(); },60);
+  });
+}
+
+/* ---------- импорт таблиц ---------- */
+const COORD1=/^\s*(\d{2}\.\d+)\s*[,;\s]\s*(\d{2,3}\.\d+)\s*$/, COORD2=/^\s*(\d{2},\d+)\s*;\s*(\d{2,3},\d+)\s*$/;
+function toNum(v){ if (typeof v==='number') return v; const s=String(v).replace(/\s/g,'').replace(',','.'); return /^-?\d+(\.\d+)?$/.test(s)?parseFloat(s):NaN; }
+function coordsIn(cells){
+  for (const c of cells){ if (typeof c!=='string') continue; let m=c.match(COORD1); if(m) return [+m[1],+m[2]]; m=c.match(COORD2); if(m) return [+m[1].replace(',','.'),+m[2].replace(',','.')]; }
+  return null;
+}
+const coOf = t => /максавит/i.test(t)?'X':/тандер|магнит/i.test(t)?'M':null;
+function dirOf(v){
+  const s=String(v||'').toUpperCase().replace(/\s/g,''); let m=s.match(/^KRD(\d)?$/); if(m) return 'KRD'+(m[1]||'');
+  return /^[A-ZА-Я]{2,4}\d?$/.test(s) ? 'OTHER' : null;
+}
+const normA = s => String(s).toLowerCase().replace(/ё/g,'е').replace(/\d{6},?/,'').replace(/краснодарский край|республика|респ/g,'').replace(/дом\s*№?|д\.\s*№?|№/g,'').replace(/[^a-zа-я0-9\/]+/g,'');
+
+function parseRows(rows, mode){
+  const forced = (mode==='M'||mode==='X') ? mode : null;
+  const out=[], info={other:0,noCo:0};
+  const head = rows.slice(0,30).findIndex(r=>r.some(c=>/адрес/i.test(String(c))));
+  if (head>=0){                       // плоская таблица
+    const H=rows[head].map(c=>String(c).toLowerCase().trim()), idx=re=>H.findIndex(h=>re.test(h));
+    const iA=idx(/адрес/), iCold=idx(/холод/), iCool=idx(/прохлад/), iDir=idx(/направлен|маршрут|route|линия/), iCo=idx(/компан|клиент|контрагент|сеть|юр\.?\s*лиц/),
+          iLat=idx(/широт|^lat/), iLon=idx(/долгот|^lon|^lng/), iXY=idx(/координат/);
+    const iP=H.findIndex((h,i)=>/мест|кол-?во|колич|places/.test(h) && i!==iCold && i!==iCool && !/холод|прохлад/.test(h));
+    for (const r of rows.slice(head+1)){
+      const a=String(r[iA]||'').trim(); if(!a || /итог/i.test(a)) continue;
+      let g = iDir>=0 ? dirOf(r[iDir]) : null;
+      if (!g) for (const c of r){ const d=dirOf(c); if(d==='KRD'||(d&&d!=='OTHER')){ g=d; break; } }
+      if (g==='OTHER'){ info.other++; continue; }
+      const c = forced || (iCo>=0 && coOf(String(r[iCo]))) || coOf(a) || null;
+      if (!c){ info.noCo++; continue; }
+      const pl=iP>=0?toNum(r[iP]):NaN, cd=iCold>=0?toNum(r[iCold]):0, cl=iCool>=0?toNum(r[iCool]):0;
+      const it={g, c, a, p:isNaN(pl)?0:pl, cd:isNaN(cd)?0:cd, cl:isNaN(cl)?0:cl};
+      if (iLat>=0 && iLon>=0){ const la=toNum(r[iLat]), lo=toNum(r[iLon]); if(!isNaN(la)&&!isNaN(lo)){ it.lat=la; it.lon=lo; } }
+      if (it.lat==null){ const xy=coordsIn(iXY>=0?[r[iXY]]:r); if(xy){ it.lat=xy[0]; it.lon=xy[1]; } }
+      out.push(it);
+    }
+  } else {                            // сводная таблица (как в отчёте): компания → направление → адрес
+    let co=forced, dir=null, dirOk=false, cols=[1,2,3];
+    for (const r of rows){
+      const label=String(r[0]||'').trim(); if(!label) continue;
+      if (/^названия строк/i.test(label)){                         // шапка: ищем столбцы
+        const H=r.map(c=>String(c).toLowerCase()); const f=re=>H.findIndex((h,i)=>i>0&&re.test(h));
+        const a=f(/холод/), b=f(/прохлад/), p=H.findIndex((h,i)=>i>0&&/мест|кол/.test(h)&&!/холод|прохлад/.test(h));
+        if (p>0) cols=[p, a>0?a:p+1, b>0?b:p+2];
+        continue;
+      }
+      if (/^общий итог/i.test(label)) break;
+      const c=coOf(label); if (c){ co=forced||c; dir=null; dirOk=false; continue; }
+      const d=dirOf(label); if (d && label.length<=6){ dir=d; dirOk=(d!=='OTHER'); continue; }
+      const nums=cols.map(i=>toNum(r[i]));
+      if (isNaN(nums[0])) continue;                                  // не адрес (напр. заголовок юрлица без цифр)
+      if (!dir || !dirOk){ info.other++; continue; }
+      if (!co){ info.noCo++; continue; }
+      const it={g:dir, c:co, a:label, p:nums[0], cd:isNaN(nums[1])?0:nums[1], cl:isNaN(nums[2])?0:nums[2]};
+      const xy=coordsIn(r.slice(1)); if(xy){ it.lat=xy[0]; it.lon=xy[1]; }
+      out.push(it);
+    }
+  }
+  return {items:out, info};
+}
+function parseCSV(text){
+  text=text.replace(/^﻿/,''); const first=text.split(/\r?\n/)[0]||'';
+  const sep=[';','\t',','].map(s=>[s,first.split(s).length]).sort((a,b)=>b[1]-a[1])[0][0];
+  const rows=[]; let row=[], cur='', q=false;
+  for (let i=0;i<text.length;i++){ const ch=text[i];
+    if (q){ if(ch==='"'){ if(text[i+1]==='"'){cur+='"';i++;} else q=false; } else cur+=ch; }
+    else if (ch==='"') q=true;
+    else if (ch===sep){ row.push(cur); cur=''; }
+    else if (ch==='\n'){ row.push(cur); rows.push(row); row=[]; cur=''; }
+    else if (ch!=='\r') cur+=ch; }
+  if (cur!==''||row.length){ row.push(cur); rows.push(row); }
+  return rows;
+}
+async function readRows(file){
+  if (/\.(csv|txt)$/i.test(file.name)){
+    const buf=await file.arrayBuffer(); let t=new TextDecoder('utf-8').decode(buf);
+    if (t.includes('�')) t=new TextDecoder('windows-1251').decode(buf);
+    return [parseCSV(t)];
+  }
+  const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});
+  return wb.SheetNames.map(n=>XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''}));
+}
+
+/* ---------- геокодирование ---------- */
+const CITIES = {"Ольгинская":[45.9467,38.5486],"Краснодар":[45.0355,38.9753],"Агроном":[45.1486,39.1764],"Березовый":[45.134,38.983],"Знаменский":[45.056,39.155],"Туапсе":[44.0975,39.076],"Сочи":[43.5855,39.7231],"Сириус":[43.404,39.954],"Веселое":[43.414,39.992],"Красная Поляна":[43.6795,40.2055],"Орел-Изумруд":[43.458,39.946],"Майкоп":[44.6098,40.1006],"Лабинск":[44.6335,40.7315],"Белореченск":[44.7667,39.878],"Курганинск":[44.886,40.594],"Кропоткин":[45.4375,40.5756],"Гулькевичи":[45.3575,40.695],"Тбилисская":[45.362,40.194],"Армавир":[44.999,41.1235],"Кореновск":[45.464,39.449],"Тихорецк":[45.855,40.125],"Парковый":[45.853,40.068],"Динская":[45.217,39.225],"Ейск":[46.7114,38.2739],"Каневская":[46.0775,38.969],"Новотитаровская":[45.236,38.998],"Славянск-на-Кубани":[45.255,38.126],"Совхозный":[45.222,38.151],"Трудобеликовский":[45.252,38.163],"Октябрьский":[45.286,38.295],"Северская":[44.8565,38.678],"Абинск":[44.8665,38.159],"Крымск":[44.9285,37.997],"Тахтамукай":[44.922,38.995],"Новороссийск":[44.7239,37.7687],"Гостагаевская":[45.0215,37.5015],"Витязево":[44.9885,37.272],"Анапа":[44.8951,37.3162],"Геленджик":[44.561,38.0768],"Адлер":[43.4286,39.9232],"Хоста":[43.5195,39.8602],"Лазаревское":[43.9033,39.3333],"Дагомыс":[43.6564,39.6637],"Горячий Ключ":[44.6345,39.136],"Усть-Лабинск":[45.216,39.688],"Темрюк":[45.272,37.379],"Приморско-Ахтарск":[46.046,38.174],"Тимашевск":[45.615,38.94],"Брюховецкая":[45.807,39.007],"Кущевская":[46.565,39.635],"Ленинградская":[46.322,39.389],"Павловская":[46.135,39.788],"Апшеронск":[44.462,39.734],"Хадыженск":[44.416,39.535]};
+const BIGR = {"Краснодар":22,"Сочи":60,"Новороссийск":25,"Анапа":18,"Геленджик":25,"Туапсе":15,"Армавир":12,"Майкоп":14,"Ольгинская":20,"Совхозный":12};
+const radOf = k => BIGR[k]||8;
+function settlementOf(a){
+  const low=a.toLowerCase(); let best=null;
+  for (const k in CITIES){
+    const re=new RegExp('(?<![а-яё])'+k.toLowerCase().replace(/-/g,'\\-')+'(?![а-яё])');
+    if (re.test(low) && (!best || radOf(k)<radOf(best))) best=k;
+  }
+  return best;
+}
+function plausible(a,lat,lon){
+  const k=settlementOf(a); if(!k) return true;
+  return hav({lat,lon},{lat:CITIES[k][0],lon:CITIES[k][1]})<=radOf(k);
+}
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+function yaKey(){ try { return (localStorage.getItem('krd_yandex_key')||localStorage.getItem('krd_yandex_api_key_v4')||'').trim(); } catch(e){ return ''; } }
+const geoDelay = () => yaKey()?200:1100;
+const geoName = () => yaKey()?'Яндекс':'OpenStreetMap';
+
+async function geoYandex(q){
+  const u='https://geocode-maps.yandex.ru/1.x/?format=json&results=1&lang=ru_RU&rspn=1&bbox=36.5,43.3~41.6,47.0&apikey='+encodeURIComponent(yaKey())+'&geocode='+encodeURIComponent(q);
+  const r=await fetch(u); if(!r.ok) throw new Error('Яндекс: ошибка '+r.status+(r.status===403?' (проверьте ключ)':''));
+  const j=await r.json(); const f=j.response&&j.response.GeoObjectCollection.featureMember[0]; if(!f) return null;
+  const g=f.GeoObject, pos=g.Point.pos.split(' ').map(Number), prec=g.metaDataProperty.GeocoderMetaData.precision;
+  return {lat:+pos[1].toFixed(6), lon:+pos[0].toFixed(6), exact:(prec==='exact'||prec==='number')};
+}
+function cleanForYandex(a){ return a.replace(/^\d{6},\s*/,'').replace(/,?\s*(помещ|пом|чп|кв)\.?[^,]*(,\s*\d+[^,]*)*$/i,'').replace(/,,+/g,',').trim(); }
+const TYPES={'ул':'улица','пр-кт':'проспект','ш':'шоссе','пер':'переулок','б-р':'бульвар','пл':'площадь','проезд':'проезд','наб':'набережная'};
+function osmQueries(a){
+  const segs=a.replace(/^\d{6},\s*/,'').split(',').map(s=>s.trim()).filter(Boolean);
+  let city='', street='', house='';
+  for (const s of segs){
+    let m;
+    if (/край$|^Адыгея|Респ$|р-н$/i.test(s)) continue;
+    if ((m=s.match(/^(?:им\.?\s+)?(.+?)\s+(ул|пр-кт|ш|пер|б-р|пл|проезд|наб)\.?$/i)) || (m=s.match(/^(ул|пр-кт|ш|пер|б-р|пл|проезд|наб)\.?\s+(?:им\.?\s+)?(.+)$/i)) ){
+      const isFirst=/^(ул|пр-кт|ш|пер|б-р|пл|проезд|наб)$/i.test(m[1]); const nm=isFirst?m[2]:m[1], tp=isFirst?m[1]:m[2];
+      const nm2=nm.replace(/\s*\(.*?\)\s*/,' ').trim(), tw=(TYPES[tp.toLowerCase()]||tp); street=/(ое|ая|ой|ый|ий|яя)$/i.test(nm2)?nm2+' '+tw:tw+' '+nm2; continue;
+    }
+    if ((m=s.match(/^(?:дом|д\.?)\s*№?\s*(\d+[\wа-яА-Я\/\-]*)/i))) { house=m[1]; continue; }
+    if ((m=s.match(/^(.+?)\s+(г|пгт|с|п|ст-ца|х|аул)\.?$/i))) { if(!city||/^(г)$/i.test(m[2])||!/^(г|пгт)$/i.test(city.split('|')[1]||'')) city=m[1]+'|'+m[2]; continue; }
+  }
+  const cname=city.split('|')[0]; const cm=city.split('|')[1]||'';
+  const cfull=(cm.toLowerCase()==='ст-ца'?'станица ':'')+cname;
+  const base=[cfull,'Краснодарский край'].filter(Boolean).join(', ');
+  const q=[];
+  if (street && house) q.push(base+', '+street+', '+house);
+  if (street) q.push(base+', '+street);
+  if (cname) q.push(base);
+  if (!q.length) q.push(a);
+  return q;
+}
+async function geoOSM(a){
+  const qs=osmQueries(a);
+  for (let i=0;i<qs.length;i++){
+    const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=3&countrycodes=ru&accept-language=ru&viewbox=36.5,47.0,41.6,43.3&bounded=1&q='+encodeURIComponent(qs[i]));
+    if (!r.ok) throw new Error('OpenStreetMap: ошибка '+r.status);
+    const j=await r.json();
+    const x=(j||[]).find(y=>plausible(a,+y.lat,+y.lon));
+    if (x) return {lat:+(+x.lat).toFixed(6), lon:+(+x.lon).toFixed(6), exact:!!(x.address&&x.address.house_number&&i===0)};
+    if (i<qs.length-1) await sleep(1100);
+  }
+  return null;
+}
+async function geocodeOne(a){
+  if (yaKey()){
+    const qs=[cleanForYandex(a)]; const k=settlementOf(a); if(k) qs.push('Краснодарский край, '+k);
+    for (let i=0;i<qs.length;i++){ const r=await geoYandex(qs[i]); if (r && plausible(a,r.lat,r.lon)) return i===0?r:{...r,exact:false}; }
+    return null;
+  }
+  return geoOSM(a);
+}
+
+/* диалог */
+const dlg=$('dlg'), dbody=$('dlgBody');
+const openDlg=h=>{ dbody.innerHTML=h; dlg.classList.add('open'); };
+const closeDlg=()=>dlg.classList.remove('open');
+dlg.onclick=e=>{ if(e.target===dlg && !dlg.dataset.busy) closeDlg(); };
+let impMode='both';
+const MODE_NAME={M:'Только Магнит',X:'Только Максавит',both:'Оба в одной таблице'};
+const MODE_HINT={
+  M:'Все строки файла считаются адресами Магнита. Адреса Максавита в базе не затрагиваются.',
+  X:'Все строки файла считаются адресами Максавита. Адреса Магнита в базе не затрагиваются.',
+  both:'Компания берётся из столбца «Компания» или из строк-заголовков сводной таблицы (АО «Тандер» / ООО «УК «МАКСАВИТ»). Строки без компании пропускаются.'};
+$('menuBtn').onclick=()=>{
+  const yk=(()=>{ try{return localStorage.getItem('krd_yandex_key')||localStorage.getItem('krd_yandex_api_key_v4')||'';}catch(e){return '';} })();
+  openDlg('<h3>Таблицы и база адресов</h3>'
+   +'<div class="sum">В базе: <b>'+DB.length+'</b> адресов · Магнит '+DB.filter(p=>p.c==='M').length+' · Максавит '+DB.filter(p=>p.c==='X').length+'<br>'+sum(DB,p=>p.p)+' мест · холод '+sum(DB,p=>p.cd)+' · прохлада '+sum(DB,p=>p.cl)+(DB.some(p=>p.ap)?'<br><b>Координаты примерные у '+DB.filter(p=>p.ap).length+' адресов</b> — запустите проверку':'')+'</div>'
+   +'<div class="sec" style="padding-top:2px">Что в таблице?</div>'
+   +'<div class="sbtns c3" id="modes"><button data-m="M">Только<br>Магнит</button><button data-m="X">Только<br>Максавит</button><button data-m="both">Оба в одной<br>таблице</button></div>'
+   +'<p id="modeHint"></p>'
+   +'<button class="btn full" id="pick">📄 Выбрать файл таблицы</button>'
+   +'<p>Из таблицы берутся адрес, количество мест, холод, прохлада (и направление KRD…KRD9). Координаты, если их нет в файле, определяются по адресу.</p>'
+   +'<div class="sec">Проверка координат</div>'
+   +'<button class="btn ghost full" id="verify">🎯 Проверить координаты всех адресов</button>'
+   +'<p>Ключ Яндекс Геокодера (необязательно, ищет точнее; без него используется OpenStreetMap):</p>'
+   +'<input id="yk" placeholder="API-ключ Яндекса" value="'+esc(yk)+'" style="width:100%;padding:10px 12px;border-radius:12px;border:2px solid #e2e8f0;font-size:14px">'
+   +'<button class="btn danger full" id="reset">Сбросить базу к исходной</button>'
+   +'<button class="btn ghost full" id="close">Закрыть</button>');
+  const setMode=m=>{ impMode=m; document.querySelectorAll('#modes button').forEach(b=>b.classList.toggle('on',b.dataset.m===m)); $('modeHint').textContent=MODE_HINT[m]; };
+  setMode(impMode);
+  document.querySelectorAll('#modes button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
+  $('yk').onchange=e=>{ try{ localStorage.setItem('krd_yandex_key',e.target.value.trim()); }catch(x){} };
+  $('pick').onclick=()=>{ $('file').value=''; $('file').click(); };
+  $('verify').onclick=verifyCoords;
+  $('close').onclick=closeDlg;
+  $('reset').onclick=()=>{ if(!confirm('Вернуть исходную базу адресов? Загруженные таблицы и правки координат будут удалены.')) return; DB=BUILTIN.map(p=>Object.assign({cd:0,cl:0},p)); saveDB(); afterDbChange(); closeDlg(); toast('База сброшена: '+DB.length+' адресов'); };
+};
+function afterDbChange(){
+  const valid=new Set(DB.map(keyOf)); st.sel=st.sel.filter(k=>valid.has(k)); save();
+  view='select'; result=null; expanded=true; drawPreview(); render(); fit(selectedPoints().map(p=>[p.lat,p.lon]));
+}
+const closeBtn=()=>{ const c=$('c'); if(c) c.onclick=closeDlg; };
+$('file').onchange=async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const mode=impMode;
+  openDlg('<h3>Читаю таблицу…</h3><p>'+esc(f.name)+'</p>');
+  let items=[], other=0, noCo=0;
+  try { const sheets=await readRows(f); sheets.forEach(rows=>{ const r=parseRows(rows,mode); items=items.concat(r.items); other+=r.info.other; noCo+=r.info.noCo; }); }
+  catch(err){ openDlg('<h3>Не удалось прочитать файл</h3><p>'+esc(err.message||err)+'</p><button class="btn ghost full" id="c">Закрыть</button>'); closeBtn(); return; }
+  if (!items.length){
+    openDlg('<h3>Адреса не найдены</h3><p>Режим: <b>'+MODE_NAME[mode]+'</b>.'
+      +(noCo?'<br><b>В '+noCo+' строках не определена компания.</b> В режиме «Оба в одной таблице» нужен столбец «Компания» или строки-заголовки с названием компании. Либо выберите «Только Магнит» / «Только Максавит».':'<br>Нужен столбец «Адрес» (или сводная таблица с направлениями KRD…KRD9). Строки других направлений (ROS и т.п.) пропускаются.')
+      +'</p><button class="btn ghost full" id="c">Закрыть</button>'); closeBtn(); return; }
+  const map2=new Map(); let dups=0;
+  items.forEach(it=>{ const k=normA(it.a)+'|'+it.c; const o=map2.get(k); if(o){ o.p+=it.p; o.cd+=it.cd; o.cl+=it.cl; if(o.lat==null&&it.lat!=null){o.lat=it.lat;o.lon=it.lon;} dups++; } else map2.set(k,Object.assign({},it)); });
+  items=[...map2.values()];
+  const known=new Map(); DB.forEach(p=>{ known.set(normA(p.a)+'|'+p.c,p); });
+  let needGeo=0;
+  items.forEach(it=>{ const m=known.get(normA(it.a)+'|'+it.c);
+    if(m){ if(!it.g) it.g=m.g; if(it.lat==null){ it.lat=m.lat; it.lon=m.lon; if(m.ap) it.ap=1; } }
+    if(!it.g) it.g='KRD'; if(it.lat==null) needGeo++; });
+  const byCo=c=>items.filter(i=>i.c===c);
+  const cos=[...new Set(items.map(i=>i.c))];
+  const dirs=DIRS.map(d=>{const n=items.filter(i=>i.g===d).length; return n?d+': '+n:'';}).filter(Boolean).join(' · ');
+  const willDel=cos.map(c=>CO[c].name+' '+DB.filter(p=>p.c===c).length).join(', ');
+  openDlg('<h3>Найдено адресов: '+items.length+'</h3><div class="sum">'
+    +'Режим: <b>'+MODE_NAME[mode]+'</b><br>'
+    +'Магнит: '+byCo('M').length+' · Максавит: '+byCo('X').length+'<br>'
+    +'Мест: <b>'+sum(items,p=>p.p)+'</b> · холод '+sum(items,p=>p.cd)+' · прохлада '+sum(items,p=>p.cl)+'<br>'
+    +'Направления: '+dirs
+    +(other?'<br>Пропущено строк других направлений: '+other:'')
+    +(noCo?'<br><b>Пропущено строк без компании: '+noCo+'</b>':'')
+    +(dups?'<br>Объединено повторов адреса: '+dups:'')
+    +(needGeo?'<br><b>Нужно найти координаты: '+needGeo+'</b> ('+geoName()+', нужен интернет, ~'+Math.ceil(needGeo*(geoDelay()/1000+0.3))+' с)':'')
+    +'</div><p><b>Добавить</b> — обновить совпавшие адреса и дописать новые.<br><b>Заменить</b> — заменить все адреса этой компании ('+esc(willDel)+' в базе) адресами из файла; другая компания не затрагивается.</p>'
+    +'<button class="btn full" id="add">Добавить к базе</button><button class="btn full" id="rep" style="background:#0f172a">Заменить</button><button class="btn ghost full" id="cn">Отмена</button>');
+  $('cn').onclick=closeDlg;
+  $('add').onclick=()=>applyImport(items,'add',cos);
+  $('rep').onclick=()=>applyImport(items,'rep',cos);
+};
+async function applyImport(items,mode,cos){
+  dlg.dataset.busy='1';
+  const todo=items.filter(i=>i.lat==null), failed=[]; let netErr=null;
+  if (todo.length){
+    openDlg('<h3>Ищу координаты ('+geoName()+')</h3><p id="gp">0 из '+todo.length+'</p><div class="bar2"><div id="gb"></div></div>');
+    for (let i=0;i<todo.length;i++){
+      try { const r=await geocodeOne(todo[i].a); if(r){ todo[i].lat=r.lat; todo[i].lon=r.lon; if(!r.exact) todo[i].ap=1; } else failed.push(todo[i]); }
+      catch(e){ netErr=e.message||String(e); failed.push(...todo.slice(i)); break; }
+      $('gp').textContent=(i+1)+' из '+todo.length; $('gb').style.width=((i+1)/todo.length*100)+'%';
+      await sleep(geoDelay());
+    }
+  }
+  const good=items.filter(i=>i.lat!=null).map(i=>({g:i.g,c:i.c,a:i.a,p:i.p,cd:i.cd,cl:i.cl,lat:i.lat,lon:i.lon,...(i.ap?{ap:1}:{})}));
+  if (mode==='rep') DB=DB.filter(p=>!cos.includes(p.c)).concat(good);
+  else {
+    const idx=new Map(DB.map(p=>[normA(p.a)+'|'+p.c,p]));
+    good.forEach(n=>{ const o=idx.get(normA(n.a)+'|'+n.c); if(o){ Object.assign(o,{g:n.g,p:n.p,cd:n.cd,cl:n.cl}); } else DB.push(n); });
+  }
+  saveDB();
+  const keys=new Set(good.map(keyOf)); st.sel=[...new Set([...st.sel,...keys])]; st.co='all'; save();
+  delete dlg.dataset.busy; afterDbChange();
+  const apn=good.filter(g=>g.ap).length;
+  openDlg('<h3>Готово</h3><div class="sum">В базе теперь: <b>'+DB.length+'</b> адресов<br>Загружено из таблицы: '+good.length
+    +(apn?'<br>Примерные координаты (до улицы/города): '+apn:'')
+    +(failed.length?'<br><b>Без координат (не добавлены): '+failed.length+'</b>':'')+'</div>'
+    +(netErr?'<p style="color:#b91c1c">Поиск координат прерван: '+esc(netErr)+'</p>':'')
+    +(failed.length?'<p>Не удалось определить координаты:<br>'+failed.slice(0,8).map(f=>esc(shortAddr(f.a))).join('<br>')+(failed.length>8?'<br>…':'')+'<br>Добавьте в таблицу столбцы «Широта» и «Долгота» и загрузите снова.</p>':'')
+    +(apn?'<p>Адреса с примерными координатами отмечены пунктиром. Их можно проверить кнопкой 📥 → «Проверить координаты» или поправить вручную в карточке точки.</p>':'')
+    +'<button class="btn full" id="ok">Показать на карте</button>');
+  $('ok').onclick=closeDlg;
+}
+
+/* проверка координат всей базы */
+let verifyStop=false;
+async function verifyCoords(){
+  verifyStop=false; dlg.dataset.busy='1';
+  const list=DB.slice().sort((a,b)=>(b.ap?1:0)-(a.ap?1:0));
+  openDlg('<h3>Проверяю координаты ('+geoName()+')</h3><p id="vp">0 из '+list.length+'</p><div class="bar2"><div id="vb"></div></div><button class="btn ghost full" id="vs">Остановить</button>');
+  $('vs').onclick=()=>{ verifyStop=true; };
+  const diffs=[]; let ok=0, unsure=0, nf=0, err=null, done=0;
+  for (const p of list){
+    if (verifyStop) break;
+    try {
+      const r=await geocodeOne(p.a);
+      if (!r) nf++;
+      else if (!r.exact) unsure++;
+      else { const dist=hav(p,r)*1000; if (dist>300) diffs.push({p,r,dist}); else ok++; }
+    } catch(e){ err=e.message||String(e); break; }
+    done++; $('vp').textContent=done+' из '+list.length; $('vb').style.width=(done/list.length*100)+'%';
+    await sleep(geoDelay());
+  }
+  delete dlg.dataset.busy;
+  showVerify(diffs,{ok,unsure,nf,err,done,total:list.length});
+}
+const fmtDist = m => m>=1000 ? (m/1000).toFixed(1)+' км' : Math.round(m)+' м';
+function showVerify(diffs,s){
+  diffs.sort((a,b)=>b.dist-a.dist);
+  openDlg('<h3>Результат проверки</h3><div class="sum">Проверено: '+s.done+' из '+s.total+'<br>Совпало (до 300 м): <b>'+s.ok+'</b><br><b style="color:#b91c1c">Расходятся: '+diffs.length+'</b><br>Не проверить точно (нет дома в карте): '+s.unsure+' · не найдено: '+s.nf+'</div>'
+    +(s.err?'<p style="color:#b91c1c">Проверка прервана: '+esc(s.err)+'</p>':'')
+    +(diffs.length?'<button class="btn full" id="fixall">Исправить все ('+diffs.length+')</button>':'')
+    +diffs.slice(0,40).map((d,i)=>'<div class="item" data-d="'+i+'"><div class="txt"><div class="addr">'+esc(shortAddr(d.p.a))+'</div><div class="meta"><span class="tag '+CO[d.p.c].cls+'">'+CO[d.p.c].name+'</span><b style="color:#0f172a">'+d.p.g+'</b><span class="cx hot" style="background:#fee2e2;color:#991b1b">расхождение '+fmtDist(d.dist)+'</span></div>'
+      +'<div style="display:flex;gap:8px;margin-top:7px"><button class="btn ghost" style="margin:0;padding:8px 12px" data-act="show">Показать</button><button class="btn" style="margin:0;padding:8px 12px" data-act="fix">Исправить</button></div></div></div>').join('')
+    +'<button class="btn ghost full" id="c">Закрыть</button>');
+  closeBtn();
+  const fixOne=d=>{ d.p.lat=d.r.lat; d.p.lon=d.r.lon; delete d.p.ap; d.fixed=true; };
+  if ($('fixall')) $('fixall').onclick=()=>{ diffs.forEach(fixOne); saveDB(); afterDbChange(); toast('Исправлено: '+diffs.length); closeDlg(); };
+  dbody.querySelectorAll('.item[data-d]').forEach(el=>{
+    const d=diffs[+el.dataset.d];
+    el.querySelector('[data-act=fix]').onclick=()=>{ fixOne(d); saveDB(); drawPreview(); el.style.opacity='.4'; toast('Исправлено'); };
+    el.querySelector('[data-act=show]').onclick=()=>{
+      closeDlg(); lyr.clearLayers();
+      L.circleMarker([d.p.lat,d.p.lon],{radius:9,color:'#fff',weight:2,fillColor:'#dc2626',fillOpacity:1}).bindPopup('Сейчас на карте').addTo(lyr);
+      L.circleMarker([d.r.lat,d.r.lon],{radius:9,color:'#fff',weight:2,fillColor:'#2563eb',fillOpacity:1}).bindPopup('По геокодеру').addTo(lyr);
+      L.polyline([[d.p.lat,d.p.lon],[d.r.lat,d.r.lon]],{color:'#64748b',dashArray:'4 6'}).addTo(lyr);
+      expanded=false; render(); fit([[d.p.lat,d.p.lon],[d.r.lat,d.r.lon]]); toast('Красная — сейчас, синяя — по геокодеру',5000);
+    };
+  });
+}
+
+/* ---------- события ---------- */
+$('seg').onclick = e => {
+  const b = e.target.closest('button'); if(!b) return;
+  st.co = b.dataset.co; save();
+  if (view==='route'){ view='select'; result=null; }
+  expanded = true; drawPreview(); render();
+  fit(selectedPoints().map(p=>[p.lat,p.lon]));
+};
+$('act').onclick = () => { if (view==='select') build(); else { view='select'; result=null; expanded=true; drawPreview(); render(); } };
+$('ttl').onclick = $('sheet').querySelector('.grab').onclick = () => { expanded=!expanded; render(); };
+window.handleAndroidBack = () => {
+  if (dlg.classList.contains('open') && !dlg.dataset.busy){ closeDlg(); return true; }
+  if (pickHandler){ cancelPick(); expanded=true; render(); return true; }
+  if (expanded && view==='route'){ expanded=false; render(); return true; }
+  if (view==='route'){ view='select'; result=null; expanded=true; drawPreview(); render(); return true; }
+  return false;
+};
+
+/* старт */
+(function init(){
+  const valid = new Set(DB.map(keyOf)); st.sel = st.sel.filter(k=>valid.has(k));
+  if (!st.start || st.start.lat==null) st.start = DEPOT;
+  drawPreview(); render();
+  const pts = selectedPoints();
+  if (pts.length) fit(pts.map(p=>[p.lat,p.lon]));
+})();
+</script>
+</body>
+</html>
